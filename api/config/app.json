@@ -1,5 +1,5 @@
 {
-  "name": "OpenFIT",
-  "id": "openfit",
-  "sister": "openGym"
+  "name": "Demo Fit",
+  "id": "demofit",
+  "sister": "Demo Gym"
 }

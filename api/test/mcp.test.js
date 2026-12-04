@@ -78,7 +78,7 @@ describe('łącznik MCP', () => {
     const { client, provider } = await connect(t, owner);
     assert.ok(provider.st.tokens.refresh_token?.startsWith('hfr_'), 'token odświeżania');
     assert.ok(provider.st.tokens.access_token.startsWith('hfm_'));
-    assert.ok(client.getInstructions().includes('OpenFIT'));
+    assert.ok(client.getInstructions().includes('Demo Fit'));
     const names = (await client.listTools()).tools.map(x => x.name).sort();
     assert.deepEqual(names, ['dodaj_wlasny_produkt', 'dodaj_wpisy', 'moje_produkty', 'moje_przepisy', 'podsumowanie_dnia', 'popraw_wpis', 'szczegoly_produktu', 'szukaj_produktu', 'usun_wpis']);
 

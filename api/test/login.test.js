@@ -54,10 +54,10 @@ test('9 złych + dobre hasło → zalogowano i licznik zeruje się', async () =>
   } finally { await t.stop(); }
 });
 
-test('hasło krótsze niż 12 znaków odrzucone', async () => {
+test('hasło krótsze niż 10 znaków odrzucone', async () => {
   const t = await startApp();
   try {
-    await assert.rejects(t.app.auth.scriptSetPassword('wlasciciel', 'krotkie123'), /too-short/);
+    await assert.rejects(t.app.auth.scriptSetPassword('wlasciciel', 'krotki12'), /too-short/);
     const { cookie } = await t.login();
     const r = await t.api('/api/password', { method: 'POST', headers: { Cookie: cookie }, body: JSON.stringify({ current: PASSWORD, next: 'abc' }) });
     assert.equal(r.status, 400);

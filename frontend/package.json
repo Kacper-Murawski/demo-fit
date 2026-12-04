@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "zrzuty": "node scripts/zrzuty.mjs",
-    "ikony": "node scripts/ikony.mjs"
+    "ikony": "bash scripts/ikony.sh"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "^8.0.1",

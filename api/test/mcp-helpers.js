@@ -22,7 +22,7 @@ export async function startMcpApp({ prefix = '', limits = {}, fetchDoc, now, ena
   const base = `http://127.0.0.1:${port}`;
   const config = {
     port, host: '127.0.0.1', dataDir: path.join(tmp, 'dane'), diaryFile: path.join(tmp, 'dane', 'dziennik.sqlite'), sourcesDir,
-    rpId: 'localhost', rpName: 'OpenFIT', origins: ['http://localhost:18795'], secureCookie: false, trustProxy: false, basePath: '',
+    rpId: 'localhost', rpName: 'Demo Fit', origins: ['http://localhost:18795'], secureCookie: false, trustProxy: false, basePath: '',
     integrationEnabled: false, inviteOnly: false, registrationOpen: true, legal: null, firstUserWeb: true,
     mcp: { enabled, publicUrl: base + prefix, limits, ...(fetchDoc ? { fetchDoc } : {}), ...(now ? { now } : {}) }
   };

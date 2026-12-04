@@ -28,6 +28,7 @@ export default {
   'signOut.lossText': 'We’ll remove the diary and the app’s storage from this device. Changes that haven’t been sent yet will be lost.',
   'signOutAll': 'Sign out everywhere', 'signOutAll.sub': 'Including your phone and other browsers', 'signOutAll.title': 'Sign out everywhere?',
   'about': '{app} · a private app, sister of {sister}', 'about.contract': ' · contract {v}', 'about.mock': ' · mock mode',
+  'about.source': 'Source code ({license})',
 
   'ai.title': 'AI assistant', 'ai.rowSub': 'Claude – describe a meal in words',
   'ai.lead': 'You write what you ate – Claude breaks it down into foods, and you confirm.',

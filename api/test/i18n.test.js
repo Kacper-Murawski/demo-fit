@@ -20,9 +20,9 @@ const PL = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 
 test('nazwa aplikacji: api/config/app.json = frontend/app.config.json, bez starej nazwy w kodzie API', () => {
   const front = JSON.parse(fs.readFileSync(path.join(api, '..', 'frontend', 'app.config.json'), 'utf8'));
-  assert.equal(APP_NAME, 'OpenFIT');
+  assert.equal(APP_NAME, 'Demo Fit');
   assert.equal(front.name, APP_NAME);
-  assert.equal(front.brand + front.suffix, APP_NAME);
+  assert.equal(front.brand + front.suffix, APP_NAME.replace(/\s+/g, ''));   // napis-logo bez spacji: „DemoFit”
   assert.match(APP_ID, /^[a-z0-9-]+$/);
   assert.ok(SYSTEM_PROMPT.includes(APP_NAME) && !SYSTEM_PROMPT.includes('{app}'));
 });
@@ -79,7 +79,7 @@ test('komunikaty błędów: pl dla Accept-Language: pl, en dla en i dla każdego
     assert.match(pl.message, /Nazwa nie może zawierać/);
     assert.match(en.message, /^The name can’t contain “@”/);
     const krotkie = await (await t.api('/api/register', { method: 'POST', body: JSON.stringify({ name: 'Ala', password: 'x' }), headers: { 'Accept-Language': 'en-GB,en;q=0.9' } })).json();
-    assert.equal(krotkie.message, 'The password must be at least 12 characters long.');
+    assert.equal(krotkie.message, 'The password must be at least 10 characters long.');
     // 401 dalej bez treści w obu językach
     const r = await t.api('/api/diary', { headers: { 'Accept-Language': 'en' } });
     assert.equal(r.status, 401); assert.equal((await r.text()).length, 0);
@@ -144,7 +144,7 @@ test('e-mail resetu: w języku konta, a bez ustawienia – w języku żądania; 
   } finally { await t.stop(); }
   const d = { name: 'Ola', code: 'ABCD-EFGH', minutes: 60, url: 'https://example.com/fit/' };
   const pl = resetMail('pl', d), en = resetMail('en', d), inny = resetMail('xx', d);
-  assert.match(pl.subject, /^OpenFIT – kod/); assert.match(en.subject, /^OpenFIT – your password reset code$/);
+  assert.match(pl.subject, /^Demo Fit – kod/); assert.match(en.subject, /^Demo Fit – your password reset code$/);
   assert.ok(en.text.includes('Code: ABCD-EFGH') && en.text.includes('Valid for 60 min') && en.text.includes(d.url) && !PL.test(en.text));
   assert.ok(pl.text.includes('Kod: ABCD-EFGH'));
   assert.equal(inny.subject, en.subject, 'nieznany język → angielski');

@@ -1,10 +1,12 @@
 {
-  "name": "OpenFIT",
-  "brand": "Open",
-  "suffix": "FIT",
+  "name": "Demo Fit",
+  "brand": "Demo",
+  "suffix": "Fit",
   "description": {
-    "pl": "Twój dziennik posiłków, kcal i makro",
-    "en": "Your food diary: calories and macros"
+    "pl": "Dziennik posiłków, kcal i makro",
+    "en": "Food diary: calories and macros"
   },
-  "sister": "openGym"
+  "sister": "Demo Gym",
+  "source": "https://github.com/Kacper-Murawski/demo-fit",
+  "license": "AGPL-3.0"
 }

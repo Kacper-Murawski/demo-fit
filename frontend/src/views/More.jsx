@@ -56,7 +56,8 @@ export default function More() {
       {st.me?.admin && <Row icon="shield" tint="var(--indigo)" title={t('admin.title')} subtitle={t('admin.rowSub')} chevron onClick={() => go('/wiecej/admin')} />}
       <Row icon="signOut" tint="var(--red)" title={t('more.signOut')} danger onClick={() => setOut(true)} />
     </Section>
-    <div className="about"><BrandLockup size={30} /><p>{t('more.about', { app: APP.name, sister: APP.sister })}{st.me?.contract ? t('more.about.contract', { v: st.me.contract }) : ''}{api.mock ? t('more.about.mock') : ''}</p></div>
+    <div className="about"><BrandLockup size={30} /><p>{t('more.about', { app: APP.name, sister: APP.sister })}{st.me?.contract ? t('more.about.contract', { v: st.me.contract }) : ''}{api.mock ? t('more.about.mock') : ''}</p>
+      {APP.source && <p><a href={APP.source} target="_blank" rel="noreferrer noopener">{t('more.about.source', { license: APP.license || 'AGPL-3.0' })}</a></p>}</div>
     {out && <Confirm title={t('more.signOut.title')} confirm={t('more.signOut')}
       text={pending ? t('more.signOut.pendingWarn', { changes: count(pending, ZMIANA) }) : t('more.signOut.text')}
       onConfirm={() => st.logout()} onClose={() => setOut(false)} />}
@@ -278,14 +279,14 @@ export function Account() {
   return <div className="page narrow">
     <PageHeader title={t('more.account.title')} onBack={() => back('/wiecej')} />
     {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-    <Section title={t('more.acc.passkeys')} footer={t('more.acc.passkeys.footer')}>
+    {(st.me?.funkcje?.passkeys !== false || keys?.length > 0) && <Section title={t('more.acc.passkeys')} footer={t('more.acc.passkeys.footer')}>
       {keys === null ? <div className="lrow"><span className="sk" style={{ width: '50%' }} /></div> : keys.length ? keys.map(k => <div key={k.id} className="lrow">
         <span className="lrow-i" style={{ '--tint': 'var(--green)' }}><Icon name="fingerprint" /></span>
         <span className="lrow-m"><span className="lrow-t">{k.nazwa || t('more.acc.passkey.default')}</span><span className="lrow-s">{t('more.acc.passkey.meta', { created: fmtTime(k.created), used: fmtTime(k.lastUsed) })}</span></span>
         <Button variant="danger" size="sm" onClick={() => setSheet({ del: k })}>{t('common.delete')}</Button>
       </div>) : <Row icon="fingerprint" tint="var(--grey)" title={t('more.acc.passkey.none')} />}
-      {canPasskey && <Row icon="plus" tint="var(--acc)" title={t('more.acc.passkey.add')} onClick={add} />}
-    </Section>
+      {canPasskey && st.me?.funkcje?.passkeys !== false && <Row icon="plus" tint="var(--acc)" title={t('more.acc.passkey.add')} onClick={add} />}
+    </Section>}
     {multi && <Section title={t('more.acc.login')} footer={t('more.acc.login.footer')}>
       <Row icon="person" tint="var(--grey)" title={t('more.acc.name')} value={st.me.name} />
       {email === null

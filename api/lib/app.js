@@ -3,6 +3,6 @@
 // łącznik MCP (nazwa serwera widoczna w Claude / ChatGPT), komunikaty.
 import fs from 'node:fs';
 const app = JSON.parse(fs.readFileSync(new URL('../config/app.json', import.meta.url), 'utf8'));
-export const APP_NAME = app.name;      // „OpenFIT”
+export const APP_NAME = app.name;      // „Demo Fit”
 export const APP_ID = app.id;          // identyfikator maszynowy (serverInfo.name łącznika MCP)
 export const SISTER_NAME = app.sister; // siostrzana aplikacja treningowa

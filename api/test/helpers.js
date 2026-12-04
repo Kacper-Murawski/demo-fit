@@ -7,13 +7,13 @@ import { makeAtrapy } from '../scripts/atrapy.mjs';
 
 export const PASSWORD = 'testowe-haslo-wlasciciela-42';
 
-export async function startApp({ password = PASSWORD, atrapy = true, now, basePath = '', integrationEnabled = false, inviteOnly = false, registrationOpen = true, legal = null, mailer = null, firstUserWeb = true, mcp = true } = {}) {
+export async function startApp({ password = PASSWORD, atrapy = true, now, basePath = '', integrationEnabled = false, inviteOnly = false, registrationOpen = true, legal = null, mailer = null, firstUserWeb = true, mcp = true, passkeys } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hfit-test-'));
   const sourcesDir = path.join(tmp, 'zrodla');
   if (atrapy) makeAtrapy(sourcesDir); else fs.mkdirSync(sourcesDir);
   const config = {
     port: 0, host: '127.0.0.1', dataDir: path.join(tmp, 'dane'), diaryFile: path.join(tmp, 'dane', 'dziennik.sqlite'),
-    sourcesDir, rpId: 'localhost', rpName: 'OpenFIT', origins: ['http://localhost:18795'], secureCookie: false, trustProxy: false, basePath, integrationEnabled, inviteOnly, registrationOpen, legal, firstUserWeb,
+    sourcesDir, rpId: 'localhost', rpName: 'Demo Fit', origins: ['http://localhost:18795'], secureCookie: false, trustProxy: false, basePath, integrationEnabled, inviteOnly, registrationOpen, legal, firstUserWeb, passkeys,
     // Łącznik MCP (M) włączony, żeby test „kontrakt = kod” widział jego trasy (prośba M-1).
     ...(mcp ? { mcp: { enabled: true, publicUrl: 'http://127.0.0.1:18795/fit' } } : {})
   };

@@ -1,7 +1,15 @@
 # Third-party notices
 
-OpenFIT — Copyright (C) 2026 zaxerrrr-dot and contributors.
-OpenFIT's own code is licensed under the **GNU AGPL v3.0** (see [LICENSE](LICENSE)).
+**Demo Fit** — Copyright (C) 2026 kmurawski. Licensed under the **GNU AGPL v3.0** (see [LICENSE](LICENSE)).
+
+Demo Fit is a modified version of **OpenFIT** — Copyright (C) 2026 zaxerrrr-dot and contributors,
+<https://github.com/zaxerrrr-dot/OPENFIT>, licensed under the **GNU AGPL v3.0**. It was taken from OpenFIT at
+commit `a85d28c` and is developed independently since. Main changes: Demo branding (name, colours, logo, icons),
+Polish as the default language, a 10-character minimum password, a switch to turn passkeys off (`FIT_PASSKEYS=0`),
+links to the operator's legal documents and a source-code link in the app. All modifications are released under
+the same licence. "OpenFIT" is the name of the original project; Demo Fit is not affiliated with or endorsed by it.
+
+The notices below come from OpenFIT and still apply.
 
 ## Code ported from openGym
 

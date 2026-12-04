@@ -13,6 +13,7 @@ import {
 } from '@simplewebauthn/server';
 import { openDiary } from './lib/db.js';
 import { createAuth, publicUser } from './lib/auth.js';
+import { MIN_LENGTH } from './lib/password.js';
 import { createCollections, COLLECTIONS } from './lib/collections.js';
 import { send, readJson, HttpError, ISO_DATE } from './lib/http.js';
 import { reqLang, headerLang } from './lib/i18n.js';
@@ -56,7 +57,10 @@ export function configFromEnv(env = process.env) {
     // domyślnie wyłączone) – inaczej obcy przejąłby pustą instancję. Domyślnie: skrypt tools/zaloz-konto.sh.
     firstUserWeb: on(env.FIRST_USER_WEB),
     // Dokumenty (jak LEGAL=on w Gym): akceptacja regulaminu, polityki i danych o zdrowiu przy rejestracji.
-    legal: on(env.LEGAL) ? { version: env.LEGAL_VERSION || '2026-12-02' } : null
+    legal: on(env.LEGAL) ? { version: env.LEGAL_VERSION || '2026-12-02', terms: env.LEGAL_TERMS_URL || null, privacy: env.LEGAL_PRIVACY_URL || null } : null,
+    // Demo Fit: klucze dostępu (passkeys) – FIT_PASSKEYS=0 wyłącza rejestrację, logowanie i dodawanie kluczy
+    // (np. na czas testów pod tymczasową domeną: klucz jest przypięty do domeny). Domyślnie włączone.
+    passkeys: !/^(0|false|no|off)$/i.test(String(env.FIT_PASSKEYS ?? '1'))
   };
 }
 
@@ -88,7 +92,7 @@ export async function createApp(config, { now = Date.now, log = (...a) => consol
       ...publicUser(u), hasPassword: !!u.password_hash,
       passkeys: db.prepare('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?').get(u.id).n,
       sessions: auth.sessionCount(u.id), contract: CONTRACT_VERSION,
-      funkcje: { integracja: !!config.integrationEnabled, konta: true, lacznik: lacznikWlaczony }
+      funkcje: { integracja: !!config.integrationEnabled, konta: true, lacznik: lacznikWlaczony, passkeys: config.passkeys !== false }
     };
   };
 
@@ -100,8 +104,10 @@ export async function createApp(config, { now = Date.now, log = (...a) => consol
     // Co pokazać na ekranach logowania/rejestracji (bez danych kont).
     'GET /api/auth/config': { auth: 'public', handler: () => ({
       rejestracja: auth.userCount() === 0 ? (auth.config.firstUserWeb ? 'pierwsze-konto' : 'zamknieta') : !auth.config.registrationOpen ? 'zamknieta' : auth.config.inviteOnly ? 'zaproszenia' : 'otwarta',
-      resetMailem: auth.config.mailReset, minDlugoscHasla: 10, passkey: true,
-      dokumenty: auth.config.legal ? { wersja: auth.config.legal.version } : null
+      resetMailem: auth.config.mailReset, minDlugoscHasla: MIN_LENGTH, passkey: config.passkeys !== false,
+      dokumenty: auth.config.legal ? { wersja: auth.config.legal.version,
+        ...(auth.config.legal.terms ? { regulamin: auth.config.legal.terms } : {}),
+        ...(auth.config.legal.privacy ? { prywatnosc: auth.config.legal.privacy } : {}) } : null
     }) },
 
     'POST /api/register': { auth: 'public', async handler(req, res, { ip }) {
@@ -109,6 +115,7 @@ export async function createApp(config, { now = Date.now, log = (...a) => consol
       signedIn(res, await auth.registerPassword(ip, body));
     } },
     'POST /api/register/passkey/options': { auth: 'public', async handler(req, res, { ip }) {
+      if (config.passkeys === false) throw new HttpError(403, 'passkey-wylaczone', 'Logowanie kluczem dostępu jest wyłączone.');
       const body = await readJson(req, 8192);
       const pending = auth.registerPasskeyCheck(ip, body);
       const options = await generateRegistrationOptions({
@@ -118,6 +125,7 @@ export async function createApp(config, { now = Date.now, log = (...a) => consol
       return { cid: auth.putChallenge({ kind: 'register', challenge: options.challenge, pending, klient: kindOf(body) }), options };
     } },
     'POST /api/register/passkey/verify': { auth: 'public', async handler(req, res, { ip }) {
+      if (config.passkeys === false) throw new HttpError(403, 'passkey-wylaczone', 'Logowanie kluczem dostępu jest wyłączone.');
       auth.gateAddress(ip, 'signup');
       const body = await readJson(req);
       const c = auth.takeChallenge(body.cid);
@@ -133,11 +141,13 @@ export async function createApp(config, { now = Date.now, log = (...a) => consol
       signedIn(res, await auth.loginPassword(ip, body));
     } },
     'POST /api/login/passkey/options': { auth: 'public', async handler(req, res, { ip }) {
+      if (config.passkeys === false) throw new HttpError(403, 'passkey-wylaczone', 'Logowanie kluczem dostępu jest wyłączone.');
       auth.gateAddress(ip);
       const options = await generateAuthenticationOptions({ rpID: config.rpId, userVerification: 'preferred', allowCredentials: [] });
       return { cid: auth.putChallenge({ kind: 'login', challenge: options.challenge }), options };
     } },
     'POST /api/login/passkey/verify': { auth: 'public', async handler(req, res, { ip }) {
+      if (config.passkeys === false) throw new HttpError(403, 'passkey-wylaczone', 'Logowanie kluczem dostępu jest wyłączone.');
       auth.gateAddress(ip);
       const body = await readJson(req);
       const c = auth.takeChallenge(body.cid);
@@ -179,6 +189,7 @@ export async function createApp(config, { now = Date.now, log = (...a) => consol
 
     'GET /api/passkeys': { handler: (req, res, { session }) => ({ items: db.prepare('SELECT id, nazwa, created, last_used AS lastUsed FROM passkeys WHERE user_id = ? ORDER BY created').all(session.user.id).map(r => ({ ...r })) }) },
     'POST /api/passkeys/options': { async handler(req, res, { session }) {
+      if (config.passkeys === false) throw new HttpError(403, 'passkey-wylaczone', 'Logowanie kluczem dostępu jest wyłączone.');
       const u = session.user;
       const existing = db.prepare('SELECT id, transports FROM passkeys WHERE user_id = ?').all(u.id);
       const options = await generateRegistrationOptions({
@@ -189,6 +200,7 @@ export async function createApp(config, { now = Date.now, log = (...a) => consol
       return { cid: auth.putChallenge({ kind: 'add-passkey', challenge: options.challenge, uid: u.id }), options };
     } },
     'POST /api/passkeys/verify': { async handler(req, res, { session }) {
+      if (config.passkeys === false) throw new HttpError(403, 'passkey-wylaczone', 'Logowanie kluczem dostępu jest wyłączone.');
       const body = await readJson(req);
       const c = auth.takeChallenge(body.cid);
       if (c?.kind !== 'add-passkey' || c.uid !== session.user.id) throw new HttpError(400, 'wyzwanie', 'Wyzwanie wygasło, spróbuj ponownie.');
@@ -270,7 +282,7 @@ export async function createApp(config, { now = Date.now, log = (...a) => consol
       const body = { format: 'habcore-fit.export.v1', exportedAt: new Date(now()).toISOString(), konto: publicUser(auth.userById(uid)),
         diary: collections.dump(uid, 'entries'), custom: collections.dump(uid, 'custom_products'), recipes: collections.dump(uid, 'recipes'),
         targets: collections.dump(uid, 'targets'), readings: collections.dump(uid, 'readings'), settings: collections.dump(uid, 'settings') };
-      send(res, 200, body, { 'Content-Disposition': `attachment; filename="openfit-eksport-${body.exportedAt.slice(0, 10)}.json"` });
+      send(res, 200, body, { 'Content-Disposition': `attachment; filename="demofit-eksport-${body.exportedAt.slice(0, 10)}.json"` });
     } }
   };
   for (const [name, table] of Object.entries(COLLECTIONS)) {

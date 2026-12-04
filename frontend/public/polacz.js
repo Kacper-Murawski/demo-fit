@@ -3,7 +3,7 @@
 // Strona jest poza Reactem i Vite, więc ma własny mały słownik pl/en. Język: zapisany w aplikacji (localStorage
 // hfit-jezyk) → pierwszy z języków przeglądarki, który obsługujemy → polski. Nazwa aplikacji tu na sztywno.
 (() => {
-  const APP = 'OpenFIT'
+  const APP = 'Demo Fit'
   const T = {
     pl: {
       title: `Połącz asystenta – ${APP}`, loading: 'Wczytywanie…', loginTitle: 'Zaloguj się, aby połączyć asystenta',

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>Połącz asystenta – OpenFIT</title>
+  <title>Połącz asystenta – Demo Fit</title>
   <link rel="stylesheet" href="polacz.css">
   <script src="polacz.js" defer></script>
 </head>
@@ -14,7 +14,7 @@
   <!-- Ekran zgody OAuth łącznika MCP (agent M, wersja minimalna – agent C może zastąpić go ekranem w PWA;
        trasy API zostają te same: GET /api/oauth/requests/{id}, POST …/approve, POST …/deny). -->
   <main class="karta" aria-live="polite">
-    <h1>OpenFIT</h1>
+    <h1>Demo Fit</h1>
     <p id="ladowanie" data-t="loading">Wczytywanie…</p>
 
     <section id="logowanie" hidden>
@@ -30,17 +30,17 @@
 
     <section id="zgoda" hidden>
       <h2 id="tytul-zgody"></h2>
-      <p><span data-t="account">Konto OpenFIT:</span> <strong id="konto"></strong></p>
+      <p><span data-t="account">Konto Demo Fit:</span> <strong id="konto"></strong></p>
       <p><span data-t="returnTo">Po zgodzie wrócisz do:</span> <strong id="adres-powrotu"></strong></p>
       <p id="ostrzezenie-petla" class="ostrzezenie" data-t="loopback" hidden>Uwaga: ten adres to program na Twoim komputerze. Zgódź się tylko,
         jeśli sam(a) właśnie podłączasz np. Claude Code.</p>
       <h3 data-t="canTitle">Asystent będzie mógł</h3>
       <ul>
-        <li data-t="can1">wyszukiwać produkty w bazie OpenFIT (kilka wyników na zapytanie, z dziennym limitem),</li>
+        <li data-t="can1">wyszukiwać produkty w bazie Demo Fit (kilka wyników na zapytanie, z dziennym limitem),</li>
         <li data-t="can2">czytać Twój dziennik, cele, własne produkty i przepisy,</li>
         <li id="punkt-zapis" data-t="can3">dodawać, poprawiać i usuwać wpisy w dzienniku oraz dodawać własne produkty.</li>
       </ul>
-      <p class="drobne" data-t="cannot">Nie zobaczy: hasła, innych kont ani ustawień konta. Kalorie liczy OpenFIT, nie asystent.
+      <p class="drobne" data-t="cannot">Nie zobaczy: hasła, innych kont ani ustawień konta. Kalorie liczy Demo Fit, nie asystent.
         Połączenie odłączysz w aplikacji: Więcej → Połącz z Claude / ChatGPT.</p>
       <label class="wiersz" id="wiersz-zapis"><input type="checkbox" id="zapis" checked> <span data-t="allowWrite">Pozwól zapisywać w dzienniku</span></label>
       <label class="wiersz"><span data-t="validFor">Połączenie ważne</span> <select id="dni"></select></label>

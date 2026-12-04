@@ -26,6 +26,7 @@ export const EN = {
   'Nie udało się zweryfikować passkeya.': 'Your passkey could not be confirmed.',
   'Ten passkey jest już zapisany.': 'This passkey is already saved.',
   'Hasło musi mieć co najmniej 10 znaków.': 'The password must be at least 10 characters long.',
+  'Logowanie kluczem dostępu jest wyłączone.': 'Passkey sign-in is turned off.',
   'Hasło jest za długie.': 'That password is too long.',
   'To hasło jest zbyt popularne albo zbyt proste.': 'That password is too common or too simple.',
   'Hasło nie spełnia zasad.': 'That password doesn’t meet the rules.',

@@ -28,6 +28,7 @@ export default {
   'signOut.lossText': 'Usuniemy z tego urządzenia dziennik i pamięć aplikacji. Zmiany, które nie zdążyły się wysłać, przepadną.',
   'signOutAll': 'Wyloguj wszędzie', 'signOutAll.sub': 'Także telefon i inne przeglądarki', 'signOutAll.title': 'Wylogować wszędzie?',
   'about': '{app} · prywatna aplikacja, siostra {sister}', 'about.contract': ' · kontrakt {v}', 'about.mock': ' · tryb atrapy',
+  'about.source': 'Kod źródłowy ({license})',
 
   'ai.title': 'Asystent AI', 'ai.rowSub': 'Claude – opis posiłku tekstem',
   'ai.lead': 'Piszesz, co zjadłeś – Claude rozpisuje to na produkty, a ty zatwierdzasz.',

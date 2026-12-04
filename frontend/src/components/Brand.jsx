@@ -1,5 +1,4 @@
-// Znak OpenFIT: otwarty pierścień (talerz, pierścień kalorii i zarazem „O” z „Open”) z czerwonym „F” w środku –
-// ta sama kreska, zaokrąglone końce i czerwień #ba1a18 co w znaku siostrzanego Habcore Gym (openGym).
+// Znak Demo Fit: otwarty pierścień (talerz, pierścień kalorii) z literą „F” w kolorze akcentu marki (#4F6BED).
 // Rysowany, nie obrazek, więc bierze kolor z motywu i jest ostry w każdym rozmiarze.
 import { APP } from '../lib/config.js'
 
