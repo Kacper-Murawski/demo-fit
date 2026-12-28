@@ -22,12 +22,19 @@ export const NUTRIENTS = ['kcal', 'bialko', 'tluszcz', 'wegle', 'blonnik', 'cukr
 const BASIC = ['kcal', 'bialko', 'tluszcz', 'wegle'];
 const REF_TTL_MS = 48 * 3600e3;
 const MAX_GRAMS = 5000;
+// Granice jak w interfejsie aplikacji (API ich nie pilnuje): Recipes.jsx, Goals.jsx, components/weight.jsx.
+const MAX_NAZWA_PRZEPISU = 120, MAX_PORCJI = 50, MAX_SKLADNIKOW = 100;
+const CEL_MAX = { kcal: 20000, bialko: 2000, tluszcz: 2000, wegle: 2000 };
+const WAGA_KG = [20, 400];
+const POMIARY_MAX = 200;
+const HISTORIA_DNI = 90;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const ENTRY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 const r0 = v => Math.round(v);
 const r1 = v => Math.round(v * 10) / 10;
 const num = v => typeof v === 'number' && Number.isFinite(v);
+const isoDay = v => typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
 const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n) : '');
 
 /** na100 × gramy → migawka wpisu (nutrients.schema.json; null zostaje null). Jak nutrientsFor w asystencie F. */
@@ -46,6 +53,8 @@ const na100Out = (n, all = false) => { const o = {}; for (const k of all ? NUTRI
 const portionsOut = (p, max) => (Array.isArray(p) ? p : []).filter(x => x && num(x.g) && x.g > 0).slice(0, max).map(x => ({ nazwa: str(x.nazwa, 60), g: r1(x.g) }));
 
 /* ------------------------------------------------------------------ opisy narzędzi ---- */
+const DATA_SCHEMA = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
+const GRAMY_SCHEMA = { type: 'number', exclusiveMinimum: 0, maximum: MAX_GRAMS, description: 'Masa składnika w całym przepisie, w g (ml).' };
 const POTWIERDZ = 'Gdy coś jest niejasne (który z kilku podobnych produktów, ile gramów ma „porcja”, „talerz”, „trochę”, ' +
   'jaki posiłek albo dzień), NAJPIERW zapytaj użytkownika i dopiero potem zapisuj. Przy jasnym opisie („100 g piersi z kurczaka ' +
   'na obiad”) zapisz od razu i pokaż, co zapisano.';
@@ -77,7 +86,8 @@ export const TOOL_DEFS = [
     name: 'szczegoly_produktu', scope: 'fit:read',
     title: 'Szczegóły produktu',
     description: 'Pełne wartości odżywcze (także błonnik, cukry, kwasy nasycone, sól) i wszystkie porcje produktu o podanym ref ' +
-      '(z szukaj_produktu, moje_produkty albo moje_przepisy tej rozmowy).',
+      '(z szukaj_produktu, moje_produkty albo moje_przepisy tej rozmowy). Dla przepisu także liczba porcji i ponumerowane składniki ' +
+      '(nr do edytuj_przepis).',
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: { type: 'object', additionalProperties: false, required: ['ref'], properties: { ref: { type: 'string', maxLength: 40 } } }
   },
@@ -178,6 +188,97 @@ export const TOOL_DEFS = [
         kod_kreskowy: { type: 'string', maxLength: 20 }
       }
     }
+  },
+  {
+    name: 'dodaj_przepis', scope: 'fit:write',
+    title: 'Dodaj przepis',
+    description: 'Zapisuje nowy przepis użytkownika: nazwa, na ile porcji jest całość i składniki (ref z szukaj_produktu / moje_produkty / ' +
+      'moje_przepisy + gramy w CAŁYM przepisie, nie w porcji). Kcal i makro liczy ' + APP_NAME + ' z bazy. Gdy nie znasz gramatury ' +
+      'składnika albo liczby porcji – zapytaj. Zwraca ref do dodaj_wpisy (jednostka „porcja”). Przepis nie trafia sam do dziennika.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['nazwa', 'porcje', 'skladniki'],
+      properties: {
+        nazwa: { type: 'string', minLength: 1, maxLength: MAX_NAZWA_PRZEPISU },
+        porcje: { type: 'integer', minimum: 1, maximum: MAX_PORCJI, description: 'Na ile porcji jest cały przepis.' },
+        skladniki: {
+          type: 'array', minItems: 1, maxItems: MAX_SKLADNIKOW,
+          items: { type: 'object', additionalProperties: false, required: ['ref', 'gramy'], properties: { ref: { type: 'string', maxLength: 40 }, gramy: GRAMY_SCHEMA } }
+        }
+      }
+    }
+  },
+  {
+    name: 'edytuj_przepis', scope: 'fit:write',
+    title: 'Edytuj przepis',
+    description: 'Zmienia przepis o podanym ref (z moje_przepisy albo dodaj_przepis). Podaj tylko to, co się zmienia. Pole skladniki to PEŁNA ' +
+      'nowa lista: składnik już zapisany podaj przez nr (ze szczegoly_produktu tego przepisu; bez pola gramy zostaje dotychczasowa masa), ' +
+      'nowy przez ref + gramy; pominięte składniki znikają z przepisu. Wcześniejsze wpisy w dzienniku się nie zmieniają.',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['ref'],
+      properties: {
+        ref: { type: 'string', maxLength: 40 },
+        nazwa: { type: 'string', minLength: 1, maxLength: MAX_NAZWA_PRZEPISU },
+        porcje: { type: 'integer', minimum: 1, maximum: MAX_PORCJI },
+        skladniki: {
+          type: 'array', minItems: 1, maxItems: MAX_SKLADNIKOW,
+          items: {
+            type: 'object', additionalProperties: false,
+            properties: {
+              nr: { type: 'integer', minimum: 1, description: 'Numer obecnego składnika (zamiast ref).' },
+              ref: { type: 'string', maxLength: 40, description: 'Nowy składnik (zamiast nr).' },
+              gramy: GRAMY_SCHEMA
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    name: 'usun_przepis', scope: 'fit:write',
+    title: 'Usuń przepis',
+    description: 'Trwale usuwa przepis użytkownika (ref z moje_przepisy) – nie da się tego cofnąć. Usuwaj tylko to, o co użytkownik wyraźnie ' +
+      'prosi; przy kilku podobnych przepisach zapytaj, który. Wpisy w dzienniku zrobione z tego przepisu zostają.',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['ref'], properties: { ref: { type: 'string', maxLength: 40 } } }
+  },
+  {
+    name: 'ustaw_cel', scope: 'fit:write',
+    title: 'Ustaw cel dzienny',
+    description: 'Ustawia podstawowy dzienny cel użytkownika: kcal oraz białko, tłuszcz i węglowodany w gramach. Niepodane pola zostają bez ' +
+      'zmian. Zapisuj wartości podane albo potwierdzone przez użytkownika – nie wymyślaj ich sam. Gdy makro nie sumuje się do kcal, ' +
+      'odpowiedź to powie: przekaż to użytkownikowi. Osobnego celu na dni treningowe to narzędzie nie zmienia.',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object', additionalProperties: false, minProperties: 1,
+      properties: Object.fromEntries(BASIC.map(k => [k, { type: 'number', minimum: k === 'kcal' ? 1 : 0, maximum: CEL_MAX[k], description: k === 'kcal' ? 'kcal na dzień' : `${k} – g na dzień` }]))
+    }
+  },
+  {
+    name: 'dodaj_wage', scope: 'fit:write',
+    title: 'Dodaj pomiar wagi',
+    description: 'Zapisuje nowy pomiar masy ciała użytkownika w kg (z dokładnością do 0,1). Każde wywołanie dodaje osobny pomiar; pomyłkę ' +
+      'użytkownik poprawi w aplikacji.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['kg'],
+      properties: {
+        kg: { type: 'number', minimum: WAGA_KG[0], maximum: WAGA_KG[1] },
+        data: { ...DATA_SCHEMA, description: 'Dzień pomiaru RRRR-MM-DD, nie z przyszłości; domyślnie dziś (czas polski).' }
+      }
+    }
+  },
+  {
+    name: 'historia_wagi', scope: 'fit:read',
+    title: 'Historia wagi',
+    description: `Pomiary masy ciała użytkownika z podanego okresu (domyślnie ostatnie ${HISTORIA_DNI} dni), od najnowszego, oraz zmiana między ` +
+      'pierwszym a ostatnim pomiarem.',
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object', additionalProperties: false,
+      properties: { od: { ...DATA_SCHEMA, description: 'Od dnia RRRR-MM-DD.' }, do: { ...DATA_SCHEMA, description: 'Do dnia RRRR-MM-DD; domyślnie dziś.' } }
+    }
   }
 ];
 
@@ -187,6 +288,7 @@ export const INSTRUCTIONS = [
   '3) dodaj_wpisy z ref, ilością i posiłkiem; 4) pokaż użytkownikowi, co zapisano, i sumę dnia z odpowiedzi.',
   'Kalorie i makro zawsze bierz z odpowiedzi narzędzi – nie licz ich sam. Pytaj o potwierdzenie przy niejasnościach',
   '(gramatura „porcji”, który produkt, jaki posiłek/dzień). Bez daty narzędzia używają dzisiejszego dnia w Polsce.',
+  'Przepisy: składniki najpierw znajdź przez szukaj_produktu, potem dodaj_przepis; przed edytuj_przepis obejrzyj składniki w szczegoly_produktu.',
   'Wyników wyszukiwania jest najwyżej kilka na zapytanie i obowiązują dzienne limity – nie przeglądaj bazy hurtowo.'
 ].join(' ');
 
@@ -209,6 +311,7 @@ export function createTools({ db, registry, wyszukiwarka = null, collections, li
     entry: db.prepare('SELECT data, _ts, deleted FROM entries WHERE user_id = ? AND id = ?'),
     recipe: db.prepare('SELECT data FROM recipes WHERE user_id = ? AND id = ? AND deleted = 0'),
     recipes: db.prepare('SELECT data FROM recipes WHERE user_id = ? AND deleted = 0 ORDER BY _ts DESC'),
+    target: db.prepare('SELECT data, _ts, deleted FROM targets WHERE user_id = ? AND id = ?'),
     customs: db.prepare('SELECT data, name_norm FROM custom_products WHERE user_id = ? AND deleted = 0 ORDER BY _ts DESC')
   };
   const adaptersToAI = String(env.FIT_AI_ADAPTERS ?? '1') !== '0';
@@ -329,8 +432,10 @@ export function createTools({ db, registry, wyszukiwarka = null, collections, li
     },
 
     async szczegoly_produktu(user, a) {
-      const { rec, sourceName } = await resolve(user, a.ref);
-      return productOut(a.ref, rec, sourceName, true);
+      const { src, rec, sourceName } = await resolve(user, a.ref);
+      const out = productOut(a.ref, rec, sourceName, true);
+      if (src === 'przepis') Object.assign(out, { liczbaPorcji: rec._porcje, skladniki: ingredientsOut(currentRecipe(user, a.ref)) });
+      return out;
     },
 
     async dodaj_wpisy(user, a) {
@@ -458,6 +563,96 @@ export function createTools({ db, registry, wyszukiwarka = null, collections, li
       collections.put(user.id, 'custom_products', [rec]);
       const ref = refFor(user, 'wlasne', rec.id, { left: Infinity });
       return { zapisano: true, produkt: productOut(ref, { ...rec, src: 'wlasne' }) };
+    },
+
+    async dodaj_przepis(user, a) {
+      const rec = {
+        id: 'mcp-' + crypto.randomBytes(9).toString('base64url'), _ts: now(), nazwa: recipeName(a.nazwa), porcje: recipePortions(a.porcje),
+        wagaGotowego: null, skladniki: await ingredients(user, a.skladniki), ulubiony: false, note: null
+      };
+      save(user, 'recipes', rec);
+      return { zapisano: true, przepis: recipeOut(user, rec) };
+    },
+
+    async edytuj_przepis(user, a) {
+      const cur = currentRecipe(user, a.ref);
+      if (a.nazwa === undefined && a.porcje === undefined && a.skladniki === undefined) fail('Podaj, co zmienić: nazwa, porcje albo skladniki.');
+      const rec = { ...cur };
+      if (a.nazwa !== undefined) rec.nazwa = recipeName(a.nazwa);
+      if (a.porcje !== undefined) rec.porcje = recipePortions(a.porcje);
+      if (a.skladniki !== undefined) rec.skladniki = await ingredients(user, a.skladniki, Array.isArray(cur.skladniki) ? cur.skladniki : []);
+      rec._ts = Math.max(now(), cur._ts + 1);
+      save(user, 'recipes', rec);
+      const out = { poprawiono: true, przepis: recipeOut(user, rec) };
+      if (a.skladniki !== undefined && num(rec.wagaGotowego) && rec.wagaGotowego > 0) {
+        out.uwaga = `Przepis ma wpisaną masę gotowego dania (${r1(rec.wagaGotowego)} g) i ona się nie zmieniła – jeśli jest już nieaktualna, użytkownik poprawi ją w aplikacji.`;
+      }
+      return out;
+    },
+
+    async usun_przepis(user, a) {
+      const cur = currentRecipe(user, a.ref);
+      save(user, 'recipes', { id: cur.id, _ts: Math.max(now(), cur._ts + 1), deleted: true });
+      return { usunieto: str(cur.nazwa, 200) };
+    },
+
+    async ustaw_cel(user, a) {
+      const row = q.target.get(user.id, 'domyslny');
+      const cur = row && !row.deleted ? JSON.parse(row.data) : null;
+      const zmiany = {};
+      for (const k of BASIC) {
+        if (a[k] === undefined) continue;
+        const v = num(a[k]) ? r0(a[k]) : NaN;   // pełne kcal i gramy – jak pola na ekranie celów
+        const min = k === 'kcal' ? 1 : 0;
+        if (!(v >= min && v <= CEL_MAX[k])) fail(`${k}: liczba od ${min} do ${CEL_MAX[k]}.`);
+        zmiany[k] = v;
+      }
+      if (!Object.keys(zmiany).length) fail('Podaj kcal, bialko, tluszcz albo wegle.');
+      const base = cur || { kcal: null, bialko: null, tluszcz: null, wegle: null, blonnik: null };
+      const cel = { ...base, ...zmiany, id: 'domyslny', rodzaj: 'domyslny', od: base.od ?? null, _ts: Math.max(now(), (row?._ts || 0) + 1) };
+      if (!(cel.kcal > 0)) fail('Użytkownik nie ma jeszcze celu – podaj także kcal.');
+      // błonnik idzie za kcal (14 g na 1000 kcal), dopóki użytkownik nie wpisał własnej wartości – jak w Goals.jsx
+      const blonnik = kcal => r0(kcal * 14 / 1000);
+      if (zmiany.kcal && (base.blonnik == null || base.blonnik === blonnik(base.kcal || 0))) cel.blonnik = blonnik(cel.kcal);
+      save(user, 'targets', cel);
+
+      const out = { zapisano: true, cel: pick(cel) };
+      const uwagi = [];
+      const brak = BASIC.filter(k => !num(cel[k]));
+      if (brak.length) uwagi.push(`Bez ustalonego celu: ${brak.join(', ')}.`);
+      else {
+        const zMakro = r0(cel.bialko * 4 + cel.tluszcz * 9 + cel.wegle * 4);
+        if (Math.abs(cel.kcal - zMakro) > 5) uwagi.push(`Makro daje ${zMakro} kcal, a cel to ${cel.kcal} kcal (różnica ${Math.abs(cel.kcal - zMakro)} kcal) – zapytaj, czy dopasować.`);
+      }
+      const trening = collections.list(user.id, 'targets').items.some(x => x.rodzaj === 'trening' && Array.isArray(x.dniTygodnia) && x.dniTygodnia.length);
+      if (trening) uwagi.push('Użytkownik ma osobny cel na dni treningowe – pozostał bez zmian (zmiana w aplikacji).');
+      if (uwagi.length) out.uwaga = uwagi.join(' ');
+      return out;
+    },
+
+    async dodaj_wage(user, a) {
+      const kg = num(a.kg) ? r1(a.kg) : NaN;
+      if (!(kg >= WAGA_KG[0] && kg <= WAGA_KG[1])) fail(`kg: liczba od ${WAGA_KG[0]} do ${WAGA_KG[1]}.`);
+      const date = a.data ?? today();
+      if (!isoDay(date)) fail('Zła data – użyj RRRR-MM-DD.');
+      if (date > today()) fail('Data pomiaru nie może być z przyszłości.');
+      const poprzedni = weighings(user, { to: date })[0];
+      const rec = { id: 'mcp-' + crypto.randomBytes(9).toString('base64url'), _ts: now(), date, rodzaj: 'waga', wartosc: kg, at: null, zrodlo: 'reczny' };
+      save(user, 'readings', rec);
+      return { zapisano: true, pomiar: weighingOut(rec), ...(poprzedni ? { poprzedni: weighingOut(poprzedni), zmiana: r1(kg - poprzedni.wartosc) } : {}) };
+    },
+
+    async historia_wagi(user, a) {
+      const to = a.do ?? today();
+      if (!isoDay(to)) fail('do: zła data – użyj RRRR-MM-DD.');
+      const from = a.od ?? new Date(Date.parse(to) - (HISTORIA_DNI - 1) * 86400e3).toISOString().slice(0, 10);
+      if (!isoDay(from)) fail('od: zła data – użyj RRRR-MM-DD.');
+      if (from > to) fail('od nie może być późniejsze niż do.');
+      const all = weighings(user, { from, to });
+      const out = { od: from, do: to, pomiarow: all.length, pomiary: all.slice(0, POMIARY_MAX).map(weighingOut) };
+      if (all.length > 1) out.zmiana = r1(all[0].wartosc - all.at(-1).wartosc);
+      if (all.length > POMIARY_MAX) out.uwaga = `Pokazano ${POMIARY_MAX} najnowszych pomiarów (zmiana liczona z całego okresu) – zawęź okres, żeby zobaczyć starsze.`;
+      return out;
     }
   };
 
@@ -471,6 +666,72 @@ export function createTools({ db, registry, wyszukiwarka = null, collections, li
     return { rec: JSON.parse(row.data), ts: row._ts };
   }
   const entryOut = e => ({ id: e.id, data: e.date, posilek: e.meal, nazwa: e.name, ilosc: e.qty, jednostka: e.unit, ...(e.portion ? { porcja: e.portion } : {}), gramy: e.grams, ...pick(e.wartosci) });
+
+  /** Zapis jednego rekordu kolekcji konta w ramach dziennego limitu zmian. */
+  function save(user, table, rec) {
+    limits.entries(user.id, 1);
+    collections.put(user.id, table, [rec]);
+    limits.entriesDone(user.id, 1);
+  }
+
+  function currentRecipe(user, ref) {
+    const row = typeof ref === 'string' && q.refGet.get(user.id, ref);
+    if (!row || now() - row.created > REF_TTL_MS) fail(`Nieznany albo nieaktualny ref „${str(ref, 40)}” – pobierz przepisy ponownie (moje_przepisy).`);
+    if (row.src !== 'przepis') fail('Ten ref to produkt, a nie przepis – weź ref z moje_przepisy.');
+    const r = q.recipe.get(user.id, row.product_id);
+    if (!r) fail('Ten przepis już nie istnieje.');
+    return JSON.parse(r.data);
+  }
+  function recipeName(v) {
+    const nazwa = str(v, 200);
+    if (!nazwa) fail('Podaj nazwę przepisu.');
+    if (nazwa.length > MAX_NAZWA_PRZEPISU) fail(`Nazwa przepisu: najwyżej ${MAX_NAZWA_PRZEPISU} znaków.`);
+    return nazwa;
+  }
+  function recipePortions(v) {
+    if (!Number.isInteger(v) || v < 1 || v > MAX_PORCJI) fail(`porcje: liczba całkowita od 1 do ${MAX_PORCJI}.`);
+    return v;
+  }
+  /** Składniki z ref (nowe, wartości z bazy) albo nr (obecne, z zapisaną migawką wartości). */
+  async function ingredients(user, list, obecne = null) {
+    if (!Array.isArray(list) || !list.length) fail('Podaj co najmniej jeden składnik.');
+    if (list.length > MAX_SKLADNIKOW) fail(`Najwyżej ${MAX_SKLADNIKOW} składników.`);
+    const out = [], uzyte = new Set();
+    for (const [i, it] of list.entries()) {
+      const at = `Składnik ${i + 1}`;
+      if (!it || typeof it !== 'object') fail(`${at}: zły format.`);
+      let base = null;
+      if (obecne && it.nr !== undefined) {
+        if (it.ref !== undefined) fail(`${at}: podaj nr albo ref, nie oba.`);
+        base = Number.isInteger(it.nr) ? obecne[it.nr - 1] : null;
+        if (!base) fail(`${at}: przepis nie ma składnika nr ${str(String(it.nr), 10)} – sprawdź w szczegoly_produktu.`);
+        if (uzyte.has(it.nr)) fail(`${at}: składnik nr ${it.nr} podano dwa razy.`);
+        uzyte.add(it.nr);
+        if (it.gramy === undefined) { out.push(base); continue; }
+      }
+      if (!num(it.gramy) || !(it.gramy > 0 && it.gramy <= MAX_GRAMS)) fail(`${at}: gramy – liczba większa od 0, najwyżej ${MAX_GRAMS}.`);
+      if (base) { out.push({ ...base, grams: it.gramy }); continue; }
+      const { src, rec } = await resolve(user, it.ref);
+      const na100 = {};
+      for (const k of NUTRIENTS) if (BASIC.includes(k) || rec.na100?.[k] !== undefined) na100[k] = num(rec.na100?.[k]) ? rec.na100[k] : null;
+      out.push({ src, productId: String(rec.id), name: str(rec.nazwa, 200) || 'Produkt', grams: it.gramy, na100 });
+    }
+    return out;
+  }
+  const ingredientsOut = r => (Array.isArray(r.skladniki) ? r.skladniki : []).map((s, i) => ({ nr: i + 1, nazwa: str(s?.name, 200), gramy: s?.grams ?? null, ...pick(nutrientsFor(s?.na100, num(s?.grams) ? s.grams : 0)) }));
+  function recipeOut(user, r) {
+    const p = recipeProduct(r), g = p.porcje[0].g, skladniki = ingredientsOut(r);
+    return {
+      ref: refFor(user, 'przepis', r.id, { left: Infinity }), nazwa: p.nazwa, porcje: p._porcje, gramyPorcji: g,
+      naPorcje: pick(nutrientsFor(p.na100, g)), calosc: skladniki.reduce((acc, s) => sumInto(acc, s), zero()), skladniki
+    };
+  }
+
+  /** Pomiary wagi konta od najnowszego (kolejność w dniu jak weightOrder w aplikacji). */
+  const weighings = (user, range) => collections.list(user.id, 'readings', range).items
+    .filter(r => r.rodzaj === 'waga' && r.wartosc > 0)
+    .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : (b.at || b._ts || 0) - (a.at || a._ts || 0)));
+  const weighingOut = r => ({ data: r.date, kg: r1(r.wartosc), zrodlo: r.zrodlo === 'apple_health' ? 'Apple Zdrowie' : 'ręczny' });
 
   /** Cel dnia: najnowszy (od ≤ data) cel „trening”, gdy dzień tygodnia pasuje, inaczej „domyślny”. */
   function targetFor(user, date) {

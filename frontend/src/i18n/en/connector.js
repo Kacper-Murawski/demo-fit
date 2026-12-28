@@ -1,7 +1,7 @@
 // Connector (MCP) for Claude / ChatGPT: the “Connect to Claude / ChatGPT” screen and the consent screen.
 export default {
-  'scope.fitRead': 'Search foods and read your diary, goals, your own foods and recipes',
-  'scope.fitWrite': 'Add, edit and delete diary entries and add your own foods',
+  'scope.fitRead': 'Search foods and read your diary, goals, weight, your own foods and recipes',
+  'scope.fitWrite': 'Add, edit and delete diary entries and recipes, change your daily goal, and add weight measurements and your own foods',
   'scope.offline': 'Stay connected until you disconnect it or access expires',
   'scope.diaryWrite': 'Add, edit and delete entries in your diary',
   'scope.diaryRead': 'Read your diary: meals, calories and macros',
@@ -29,7 +29,7 @@ export default {
   'off': 'The connector is turned off on this server. The administrator can turn it on.',
   'url': 'Connector address', 'copy': 'Copy address',
   'url.hint': 'The address is the same for everyone – access to your diary is only granted by your consent after you sign in.',
-  'can': 'The chat can', 'can.text': 'add and edit entries, search foods, read your diary and goals – within the scope you agree to',
+  'can': 'The chat can', 'can.text': 'add and edit entries, recipes, your goal and weight, search foods, read your diary – within the scope you agree to',
   'cannot': 'The chat can’t', 'cannot.text': 'change your password or account, or see anyone else’s data; you can disconnect it here with one tap',
   'disclosure': 'Whatever the chat reads from your diary goes to the company that runs it (Anthropic or OpenAI), under the terms of your account with them.',
   'clients.title': 'Connected apps',

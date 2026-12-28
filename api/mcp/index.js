@@ -20,7 +20,7 @@ import { createLimits, limitsFromEnv, windowCounter } from './limits.js';
 import { createTools, INSTRUCTIONS } from './tools.js';
 
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-export const SERVER_VERSION = '1.0.0';
+export const SERVER_VERSION = '1.1.0';
 const MAX_BODY = 256 * 1024;
 
 export function mcpConfig(config = {}, env = process.env) {

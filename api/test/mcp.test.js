@@ -7,6 +7,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startMcpApp, memoryProvider, connect, consent, parse, PASSWORD } from './mcp-helpers.js';
 import { startApp } from './helpers.js';
+import fs from 'node:fs';
+import Ajv2020 from 'ajv/dist/2020.js';
 
 const pkce = () => { const v = crypto.randomBytes(32).toString('base64url'); return { v, c: crypto.createHash('sha256').update(v).digest('base64url') }; };
 const form = o => ({ method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
@@ -80,7 +82,8 @@ describe('łącznik MCP', () => {
     assert.ok(provider.st.tokens.access_token.startsWith('hfm_'));
     assert.ok(client.getInstructions().includes('Demo Fit'));
     const names = (await client.listTools()).tools.map(x => x.name).sort();
-    assert.deepEqual(names, ['dodaj_wlasny_produkt', 'dodaj_wpisy', 'moje_produkty', 'moje_przepisy', 'podsumowanie_dnia', 'popraw_wpis', 'szczegoly_produktu', 'szukaj_produktu', 'usun_wpis']);
+    assert.deepEqual(names, ['dodaj_przepis', 'dodaj_wage', 'dodaj_wlasny_produkt', 'dodaj_wpisy', 'edytuj_przepis', 'historia_wagi', 'moje_produkty', 'moje_przepisy',
+      'podsumowanie_dnia', 'popraw_wpis', 'szczegoly_produktu', 'szukaj_produktu', 'ustaw_cel', 'usun_przepis', 'usun_wpis']);
 
     const s = parse(await client.callTool({ name: 'szukaj_produktu', arguments: { zapytanie: 'piers z kurczaka' } }));
     assert.ok(s.wyniki.length >= 1 && s.wyniki.length <= 5);
@@ -463,5 +466,169 @@ describe('oauth – jednostkowe', () => {
     assert.equal(mcpConfig({}, { MCP_ENABLED: '1', FIT_PUBLIC_URL: 'http://fit.example.com/fit/' }).enabled, false, 'http poza localhost odrzucony');
     const c = mcpConfig({}, { MCP_ENABLED: '1', FIT_PUBLIC_URL: 'https://fit.example.com/fit/', MCP_CIMD: '0' });
     assert.equal(c.enabled, true); assert.equal(c.issuer, 'https://fit.example.com/fit'); assert.equal(c.mcpUrl, 'https://fit.example.com/fit/mcp'); assert.equal(c.prefix, 'fit'); assert.equal(c.cimd, false);
+  });
+});
+
+describe('przepisy, cel i waga', () => {
+  let t, owner, other, A, B;
+  const schemas = new URL('../../contract/schemas/', import.meta.url);
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  for (const f of fs.readdirSync(schemas)) ajv.addSchema(JSON.parse(fs.readFileSync(new URL(f, schemas), 'utf8')));
+  const zgodne = (schema, rec) => assert.ok(ajv.validate(schema, rec), JSON.stringify(ajv.errors));
+  const ok = async (tok, name, args) => { const r = await tool(t, tok, name, args); assert.equal(r.isError, false, `${name}: ${r.content[0].text}`); return parse(r); };
+  const odmowa = async (tok, name, args, re) => { const r = await tool(t, tok, name, args); assert.equal(r.isError, true, `${name} ${JSON.stringify(args)}`); if (re) assert.match(r.content[0].text, re); };
+  const kolekcja = async (cookie, k) => (await (await t.api('/api/' + k, { headers: { Cookie: cookie } })).json()).items;
+  const zapisz = (cookie, k, items) => t.api('/api/' + k, { method: 'PUT', headers: { Cookie: cookie }, body: JSON.stringify({ items }) });
+  const szukaj = async (tok, zapytanie, re) => (await ok(tok, 'szukaj_produktu', { zapytanie })).wyniki.find(w => re.test(w.nazwa)).ref;
+  const za = n => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date(Date.now() + n * 86400e3));
+
+  before(async () => {
+    t = await startMcpApp({ limits: { WYWOLANIA_MIN: 1000 } });
+    owner = await t.login();
+    other = (await t.register('druga')).cookie;
+    A = (await manualConnect(t, owner)).tok.access_token;
+    B = (await manualConnect(t, other)).tok.access_token;
+  });
+  after(async () => { await t?.stop(); });
+
+  test('dodaj_przepis: kcal z bazy, rekord zgodny z kontraktem, ref działa w dodaj_wpisy', async () => {
+    const kurczak = await szukaj(A, 'piers z kurczaka', /Pierś z kurczaka surowa/), ziemniaki = await szukaj(A, 'ziemniaki gotowane', /Ziemniaki/);
+    const { przepis } = await ok(A, 'dodaj_przepis', { nazwa: ' Obiad ', porcje: 2, skladniki: [{ ref: kurczak, gramy: 200 }, { ref: ziemniaki, gramy: 200 }] });
+    assert.equal(przepis.nazwa, 'Obiad');
+    assert.equal(przepis.calosc.kcal, 196 + 154);   // 98 i 77 kcal na 100 g
+    assert.equal(przepis.gramyPorcji, 200);
+    assert.equal(przepis.naPorcje.kcal, 175);
+    const [rec] = await kolekcja(owner, 'recipes');
+    zgodne('recipe.schema.json', rec);
+    assert.equal(rec.skladniki[0].na100.kcal, 98);
+    const add = await ok(A, 'dodaj_wpisy', { data: '2026-11-20', posilek: 'obiad', pozycje: [{ ref: przepis.ref, ilosc: 1, jednostka: 'porcja' }] });
+    assert.equal(add.suma.kcal, 175);
+  });
+
+  test('dodaj_przepis: złe dane odrzucone i nic nie zapisane', async () => {
+    const ref = await szukaj(A, 'banan', /./), n = (await kolekcja(owner, 'recipes')).length;
+    const dobry = { nazwa: 'X', porcje: 1, skladniki: [{ ref, gramy: 100 }] };
+    for (const zle of [{ nazwa: '  ' }, { nazwa: 'x'.repeat(121) }, { porcje: 0 }, { porcje: 1.5 }, { porcje: 51 }, { porcje: '2' }, { skladniki: [] }, { skladniki: 'x' }, { skladniki: [null] },
+      { skladniki: [{ ref, gramy: 0 }] }, { skladniki: [{ ref, gramy: 5001 }] }, { skladniki: [{ ref }] }, { skladniki: [{ nr: 1, gramy: 5 }] },
+      { skladniki: [{ ref: 'pxxxxxxxx', gramy: 10 }] }, { skladniki: Array(101).fill({ ref, gramy: 1 }) }]) await odmowa(A, 'dodaj_przepis', { ...dobry, ...zle });
+    assert.equal((await kolekcja(owner, 'recipes')).length, n);
+  });
+
+  test('edytuj_przepis: tylko podane pola, składniki po nr i ref; dawne wpisy bez zmian; usun_przepis', async () => {
+    const banan = await szukaj(A, 'banan', /./);
+    // przepis zapisany w aplikacji: masa gotowego, ulubiony i notatka muszą przetrwać
+    await zapisz(owner, 'recipes', [{ id: 'app1', _ts: 5, nazwa: 'Zupa', porcje: 4, wagaGotowego: 800, ulubiony: true, note: 'n', skladniki: [
+      { src: null, productId: null, name: 'a', grams: 400, na100: { kcal: 50, bialko: 2, tluszcz: 1, wegle: 8 } },
+      { src: null, productId: null, name: 'b', grams: 100, na100: { kcal: 100, bialko: 0, tluszcz: 0, wegle: 25 } }] }]);
+    const { ref } = (await ok(A, 'moje_przepisy', { szukaj: 'zupa' })).przepisy[0];
+    const wpis = await ok(A, 'dodaj_wpisy', { data: '2026-11-21', posilek: 'obiad', pozycje: [{ ref, ilosc: 1, jednostka: 'porcja' }] });
+    const det = await ok(A, 'szczegoly_produktu', { ref });
+    assert.equal(det.liczbaPorcji, 4);
+    assert.deepEqual(det.skladniki.map(s => [s.nr, s.nazwa, s.gramy, s.kcal]), [[1, 'a', 400, 200], [2, 'b', 100, 100]]);
+
+    assert.equal((await ok(A, 'edytuj_przepis', { ref, porcje: 2 })).przepis.naPorcje.kcal, 150);   // 37,5 kcal/100 g × 400 g
+    const e = await ok(A, 'edytuj_przepis', { ref, nazwa: 'Zupa 2', skladniki: [{ nr: 1 }, { ref: banan, gramy: 50 }] });
+    assert.match(e.uwaga, /800 g/);
+    await ok(A, 'edytuj_przepis', { ref, skladniki: [{ nr: 1, gramy: 300 }, { nr: 2 }] });
+    const rec = (await kolekcja(owner, 'recipes')).find(r => r.id === 'app1');
+    zgodne('recipe.schema.json', rec);
+    assert.deepEqual([rec.nazwa, rec.porcje, rec.wagaGotowego, rec.ulubiony, rec.note], ['Zupa 2', 2, 800, true, 'n']);
+    assert.deepEqual([rec.skladniki.length, rec.skladniki[0].name, rec.skladniki[0].grams, rec.skladniki[1].grams], [2, 'a', 300, 50]);
+    assert.equal((await ok(A, 'podsumowanie_dnia', { data: '2026-11-21' })).suma.kcal, wpis.suma.kcal);
+
+    await odmowa(A, 'edytuj_przepis', { ref }, /co zmienić/);
+    for (const skladniki of [[], [{ nr: 3 }], [{ nr: 0 }], [{ nr: 1 }, { nr: 1 }], [{ nr: 1, ref: banan, gramy: 1 }], [{ nr: 1, gramy: -1 }], [{ gramy: 5 }]]) await odmowa(A, 'edytuj_przepis', { ref, skladniki });
+    await odmowa(A, 'edytuj_przepis', { ref: banan, porcje: 2 }, /nie przepis/);
+    await odmowa(A, 'usun_przepis', { ref: banan }, /nie przepis/);
+
+    assert.equal((await ok(A, 'usun_przepis', { ref })).usunieto, 'Zupa 2');
+    assert.ok(!(await kolekcja(owner, 'recipes')).some(r => r.id === 'app1'));
+    await odmowa(A, 'usun_przepis', { ref }, /nie istnieje/);
+    assert.equal((await ok(A, 'podsumowanie_dnia', { data: '2026-11-21' })).wpisow, 1, 'wpis z przepisu zostaje');
+  });
+
+  test('ustaw_cel: częściowa zmiana, uwagi o makro i dniach treningowych, zgodność z kontraktem', async () => {
+    await odmowa(A, 'ustaw_cel', { bialko: 100 }, /kcal/);
+    assert.equal((await kolekcja(owner, 'targets')).length, 0);
+    const c1 = await ok(A, 'ustaw_cel', { kcal: 2000, bialko: 150, tluszcz: 60, wegle: 215 });
+    assert.deepEqual(c1, { zapisano: true, cel: { kcal: 2000, bialko: 150, tluszcz: 60, wegle: 215 } });
+    let [rec] = await kolekcja(owner, 'targets');
+    zgodne('target.schema.json', rec);
+    assert.equal(rec.blonnik, 28);
+    assert.equal((await ok(A, 'podsumowanie_dnia', {})).cel.kcal, 2000);
+    const c2 = await ok(A, 'ustaw_cel', { kcal: 2500 });
+    assert.deepEqual(c2.cel, { kcal: 2500, bialko: 150, tluszcz: 60, wegle: 215 });
+    assert.match(c2.uwaga, /2000 kcal.*2500 kcal/);
+    // własny błonnik i dane kalkulatora z aplikacji zostają; cel treningowy nietknięty
+    await zapisz(owner, 'targets', [{ ...(await kolekcja(owner, 'targets'))[0], _ts: Date.now() + 1000, blonnik: 40, kalkulator: { wersja: 2 } },
+      { id: 'trening', _ts: 5, rodzaj: 'trening', kcal: 2800, bialko: 150, tluszcz: 60, wegle: 415, dniTygodnia: [0, 1, 2, 3, 4, 5, 6] }]);
+    assert.match((await ok(A, 'ustaw_cel', { kcal: 2000 })).uwaga, /treningowe/);
+    const all = await kolekcja(owner, 'targets');
+    rec = all.find(x => x.id === 'domyslny');
+    assert.deepEqual([rec.kcal, rec.blonnik, rec.kalkulator], [2000, 40, { wersja: 2 }]);
+    assert.equal(all.find(x => x.id === 'trening').kcal, 2800);
+    for (const zle of [{}, { kcal: 0 }, { kcal: -5 }, { kcal: 20001 }, { kcal: '2000' }, { kcal: null }, { bialko: -1 }, { wegle: 2001 }]) await odmowa(A, 'ustaw_cel', zle);
+  });
+
+  test('dodaj_wage i historia_wagi: zakresy, daty, kolejność, tylko waga', async () => {
+    assert.deepEqual(await ok(A, 'historia_wagi', {}), { od: za(-89), do: za(0), pomiarow: 0, pomiary: [] });
+    await zapisz(owner, 'readings', [
+      { id: 'ah-1', _ts: 1, date: za(-10), rodzaj: 'waga', wartosc: 82.43, at: 1, zrodlo: 'apple_health' },
+      { id: 'k1', _ts: 1, date: za(-10), rodzaj: 'kroki', wartosc: 9000, zrodlo: 'apple_health' },
+      { id: 'st', _ts: 1, date: za(-200), rodzaj: 'waga', wartosc: 90, zrodlo: 'reczny' }]);
+    const w = await ok(A, 'dodaj_wage', { kg: 80.94 });
+    assert.deepEqual(w.pomiar, { data: za(0), kg: 80.9, zrodlo: 'ręczny' });
+    assert.equal(w.zmiana, -1.5);
+    await ok(A, 'dodaj_wage', { kg: 81.5, data: za(-3) });
+    const rec = (await kolekcja(owner, 'readings')).find(r => r.wartosc === 80.9);
+    zgodne('reading.schema.json', rec);
+    const h = await ok(A, 'historia_wagi', {});
+    assert.deepEqual(h.pomiary.map(p => p.kg), [80.9, 81.5, 82.4]);
+    assert.equal(h.zmiana, -1.5);
+    assert.equal(h.pomiary[2].zrodlo, 'Apple Zdrowie');
+    assert.equal((await ok(A, 'historia_wagi', { od: za(-300) })).pomiarow, 4);
+    assert.equal((await ok(A, 'historia_wagi', { od: za(-5), do: za(-1) })).pomiarow, 1);
+    for (const zle of [{}, { kg: 19 }, { kg: 401 }, { kg: '80' }, { kg: 80, data: za(1) }, { kg: 80, data: '2026-02-31' }, { kg: 80, data: 'wczoraj' }]) await odmowa(A, 'dodaj_wage', zle);
+    for (const zle of [{ od: '2026-13-01' }, { do: 'x' }, { od: za(0), do: za(-1) }]) await odmowa(A, 'historia_wagi', zle);
+  });
+
+  test('izolacja: drugie konto nie widzi ani nie zmieni przepisów, celu i wagi pierwszego', async () => {
+    const przed = JSON.stringify([await kolekcja(owner, 'recipes'), await kolekcja(owner, 'targets'), await kolekcja(owner, 'readings')]);
+    const { ref } = (await ok(A, 'moje_przepisy', {})).przepisy[0];
+    const refB = await szukaj(B, 'banan', /./);
+    await odmowa(B, 'szczegoly_produktu', { ref });
+    await odmowa(B, 'edytuj_przepis', { ref, porcje: 9 }, /Nieznany/);
+    await odmowa(B, 'usun_przepis', { ref }, /Nieznany/);
+    await odmowa(B, 'dodaj_przepis', { nazwa: 'Z cudzego', porcje: 1, skladniki: [{ ref, gramy: 10 }] }, /Nieznany/);
+    assert.equal((await ok(B, 'historia_wagi', { od: za(-300) })).pomiarow, 0);
+    await odmowa(B, 'ustaw_cel', { bialko: 1 }, /kcal/);   // nie dziedziczy celu A
+    // zapisy B trafiają tylko do B
+    await ok(B, 'dodaj_przepis', { nazwa: 'B', porcje: 1, skladniki: [{ ref: refB, gramy: 10 }] });
+    await ok(B, 'ustaw_cel', { kcal: 1800 });
+    assert.equal((await ok(B, 'dodaj_wage', { kg: 60 })).poprzedni, undefined);
+    assert.equal(JSON.stringify([await kolekcja(owner, 'recipes'), await kolekcja(owner, 'targets'), await kolekcja(owner, 'readings')]), przed, 'dane A nietknięte');
+    assert.deepEqual([(await kolekcja(other, 'recipes')).length, (await kolekcja(other, 'targets')).length, (await kolekcja(other, 'readings')).length], [1, 1, 1]);
+  });
+
+  test('zgoda tylko do odczytu: widać historia_wagi, zapisy ukryte i odrzucone', async () => {
+    const R = (await manualConnect(t, owner, { zapis: false })).tok.access_token;
+    const names = (await (await mcpCall(t, R, 'tools/list', {})).json()).result.tools.map(x => x.name);
+    assert.ok(names.includes('historia_wagi'));
+    for (const n of ['dodaj_przepis', 'edytuj_przepis', 'usun_przepis', 'ustaw_cel', 'dodaj_wage']) {
+      assert.ok(!names.includes(n), n);
+      await odmowa(R, n, {}, /tylko odczyt/);
+    }
+  });
+
+  test('nowe zapisy liczą się do dziennego limitu zmian', async () => {
+    const t2 = await startMcpApp({ limits: { WPISY_DZIEN: 2 } });
+    try {
+      const a = (await manualConnect(t2, await t2.login())).tok.access_token;
+      assert.equal((await tool(t2, a, 'ustaw_cel', { kcal: 2000 })).isError, false);
+      assert.equal((await tool(t2, a, 'dodaj_wage', { kg: 80 })).isError, false);
+      const r = await tool(t2, a, 'dodaj_wage', { kg: 81 });
+      assert.equal(r.isError, true);
+      assert.match(r.content[0].text, /limit zmian/);
+    } finally { await t2.stop(); }
   });
 });

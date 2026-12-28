@@ -1,7 +1,7 @@
 // Łącznik (MCP) do Claude / ChatGPT: ekran „Połącz z Claude / ChatGPT” i ekran zgody.
 export default {
-  'scope.fitRead': 'Szukać produktów i czytać twój dziennik, cele, własne produkty i przepisy',
-  'scope.fitWrite': 'Dodawać, poprawiać i usuwać wpisy w dzienniku oraz dodawać własne produkty',
+  'scope.fitRead': 'Szukać produktów i czytać twój dziennik, cele, wagę, własne produkty i przepisy',
+  'scope.fitWrite': 'Dodawać, poprawiać i usuwać wpisy w dzienniku i przepisy, zmieniać cel dzienny oraz dodawać pomiary wagi i własne produkty',
   'scope.offline': 'Pozostać połączona do odłączenia albo końca ważności',
   'scope.diaryWrite': 'Dodawać, poprawiać i usuwać wpisy w twoim dzienniku',
   'scope.diaryRead': 'Czytać twój dziennik: posiłki, kcal i makro',
@@ -29,7 +29,7 @@ export default {
   'off': 'Łącznik jest wyłączony na tym serwerze. Włącza go administrator.',
   'url': 'Adres łącznika', 'copy': 'Kopiuj adres',
   'url.hint': 'Adres jest ten sam dla każdego – dostęp do twojego dziennika daje dopiero twoja zgoda po zalogowaniu.',
-  'can': 'Czat może', 'can.text': 'dodawać i poprawiać wpisy, szukać produktów, czytać dziennik i cele – w zakresie, na który się zgodzisz',
+  'can': 'Czat może', 'can.text': 'dodawać i poprawiać wpisy, przepisy, cel i wagę, szukać produktów, czytać dziennik – w zakresie, na który się zgodzisz',
   'cannot': 'Czat nie może', 'cannot.text': 'zmienić hasła ani konta, zobaczyć cudzych danych; odłączysz go tutaj jednym dotknięciem',
   'disclosure': 'To, co czat przeczyta z dziennika, trafia do firmy, która go prowadzi (Anthropic albo OpenAI), na zasadach twojego konta u niej.',
   'clients.title': 'Podłączone aplikacje',
